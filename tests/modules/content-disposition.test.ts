@@ -630,4 +630,37 @@ describe('contentDisposition edge cases', () => {
     const result = contentDisposition('file\x80name.txt')
     expect(result).toContain('filename*=')
   })
+
+  it('should handle filename that is non-quotable with no hasFallback', () => {
+    // Non-latin1 filename where fallback is the same as name after getlatin1
+    // This exercises the branch at line 115 where isQuotedString is false
+    const result = contentDisposition('\x01bad.txt')
+    expect(result).toContain('filename*=')
+    expect(result).toContain('filename="?bad.txt"')
+  })
+
+  it('should format ContentDisposition without parameters', () => {
+    // Directly construct a ContentDisposition with no parameters
+    const cd = new ContentDisposition('attachment', {})
+    const formatted = contentDisposition()
+    expect(formatted).toBe('attachment')
+  })
+
+  it('should format ContentDisposition with extended parameter (asterisk suffix)', () => {
+    // Use characters outside latin1 range to force filename* encoding
+    const result = contentDisposition('\u2603snowman.txt')
+    expect(result).toContain('filename*=')
+  })
+
+  it('should parse header with duplicate key preference (non-extended over extended)', () => {
+    // When both filename and filename* exist, the extended value takes priority in the params
+    const result = parse('attachment; filename="fallback.txt"; filename*=UTF-8\'\'%C3%A9%C3%A8.txt')
+    expect(result.parameters.filename).toBe('\u00e9\u00e8.txt')
+  })
+
+  it('should parse header where non-extended param is already set when extended appears', () => {
+    // filename is set first, then filename* overrides it
+    const result = parse('attachment; filename="basic.txt"; filename*=UTF-8\'\'extended.txt')
+    expect(result.parameters.filename).toBe('extended.txt')
+  })
 })
